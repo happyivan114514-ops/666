@@ -1,0 +1,779 @@
+/YOHO，你還會看代碼的/
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>澳門內港 3D 氣動防汛模組 - 互動簡報系統</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <style>
+        /* ==================== 1. 全域樣式與簡報 PPT 系統 ==================== */
+        :root {
+            --primary-blue: #002D72;   
+            --accent-blue: #00A3E0;    
+            --success-green: #10B981;  
+            --warning-orange: #F59E0B; 
+            --danger-red: #EF4444;     
+            --bg-slate: #F8FAFC;       
+            --card-shadow: 0 10px 30px rgba(0, 45, 114, 0.06);
+            --transition-smooth: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body {
+            font-family: 'PingFang TC', 'SF Pro Display', 'Microsoft JhengHei', sans-serif;
+            background-color: #0B0F19; /* 外部黑色布幕 */
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; overflow: hidden;
+        }
+
+        /* 16:9 PPT 視窗 */
+        #presentation-viewport {
+            width: 1280px; height: 720px;
+            background-color: var(--bg-slate); position: relative;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
+            border-radius: 12px; overflow: hidden;
+            display: flex; flex-direction: column;
+        }
+
+        header {
+            height: 65px; background: linear-gradient(90deg, var(--primary-blue) 0%, #001F54 100%);
+            color: white; display: flex; justify-content: space-between; align-items: center;
+            padding: 0 40px; font-size: 15px; letter-spacing: 1px;
+            border-bottom: 3px solid var(--accent-blue); z-index: 100;
+        }
+        header .logo-badge { background: var(--accent-blue); padding: 4px 10px; border-radius: 4px; font-size: 13px; font-weight: bold; margin-right: 10px;}
+
+        #slides-deck { flex: 1; position: relative; overflow: hidden; }
+        
+        .slide {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            padding: 50px 70px; opacity: 0; transform: translateY(20px);
+            transition: var(--transition-smooth); pointer-events: none;
+            display: flex; flex-direction: column;
+        }
+        .slide.active { opacity: 1; transform: translateY(0); pointer-events: auto; z-index: 10; }
+
+        h1 { font-size: 46px; color: var(--primary-blue); font-weight: 800; line-height: 1.2; }
+        h2 { font-size: 34px; color: var(--primary-blue); font-weight: 700; margin-bottom: 30px; position: relative; padding-left: 20px; }
+        h2::before { content: ''; position: absolute; left: 0; top: 15%; width: 6px; height: 70%; background: var(--accent-blue); border-radius: 3px; }
+        p { font-size: 18px; line-height: 1.6; color: #475569; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 25px; }
+
+        .card { background: white; padding: 30px; border-radius: 12px; box-shadow: var(--card-shadow); border-top: 5px solid var(--accent-blue); transition: transform 0.3s; }
+        .card:hover { transform: translateY(-5px); }
+        .card h3 { font-size: 22px; color: var(--primary-blue); margin-bottom: 15px; }
+        
+        .sdg-matrix { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: var(--card-shadow); }
+        .sdg-matrix th { background-color: var(--primary-blue); color: white; padding: 16px; font-size: 16px; text-align: left; }
+        .sdg-matrix td { padding: 16px; border-bottom: 1px solid #E2E8F0; font-size: 14px; color: #334155; }
+        .sdg-badge-inline { font-weight: bold; padding: 4px 8px; border-radius: 4px; color: white; display: inline-block; }
+
+        .interactive-slide-container { display: flex; flex-direction: column; height: 100%; justify-content: center; align-items: center; }
+        .enter-interact-btn {
+            background: linear-gradient(135deg, #002D72 0%, #00A3E0 100%);
+            color: white; border: none; padding: 16px 36px; font-size: 18px; font-weight: bold;
+            border-radius: 30px; cursor: pointer; box-shadow: 0 10px 25px rgba(0, 163, 224, 0.3);
+            transition: all 0.3s ease; margin-top: 20px;
+        }
+        .enter-interact-btn:hover { transform: scale(1.05); box-shadow: 0 15px 30px rgba(0, 163, 224, 0.5); }
+
+        footer { height: 55px; background-color: white; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; padding: 0 40px; z-index: 100; }
+        .nav-btn { background-color: var(--primary-blue); color: white; border: none; padding: 8px 22px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; transition: 0.2s;}
+        .nav-btn:hover:not(:disabled) { background-color: var(--accent-blue); }
+        .nav-btn:disabled { background-color: #E2E8F0; color: #94A3B8; cursor: not-allowed; }
+        #page-number { font-size: 15px; font-weight: 600; color: #64748b; }
+        #progress-bar { position: absolute; bottom: 55px; left: 0; height: 5px; background-color: var(--accent-blue); width: 0%; transition: width 0.3s; z-index: 100; }
+
+        /* ==================== 2. 全螢幕 3D 互動覆蓋層 CSS ==================== */
+        .fullscreen-overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-color: #050b14; z-index: 9999; display: none; opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+        .fullscreen-overlay.active { opacity: 1; }
+        .canvas-3d { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+
+        /* 3D 畫面內的 UI 面板 (半透明微光風格) */
+        .pop-ui-panel {
+            position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95); padding: 25px 40px; border-radius: 12px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.3); text-align: center; width: 480px;
+            border-top: 4px solid #EAB308; pointer-events: auto; z-index: 50;
+        }
+        .pop-ui-panel h2 { color: #002D72; font-size: 22px; font-weight: 700; margin-bottom: 5px; }
+        .pop-ui-panel p { color: #64748b; font-size: 14px; margin-bottom: 15px; }
+        .pop-ui-panel input[type=range] { width: 100%; height: 6px; background: #cbd5e1; border-radius: 3px; outline: none; cursor: pointer; margin-bottom: 15px; appearance: none; }
+        .pop-ui-panel input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #EAB308; cursor: pointer; box-shadow: 0 0 10px rgba(234, 179, 8, 0.4); }
+        .status-text { font-weight: bold; font-size: 16px; color: #EAB308; margin-top: 10px; }
+
+        .pop-hint {
+            position: absolute; top: 20px; left: 20px; color: white;
+            background: rgba(0,0,0,0.6); padding: 12px 18px; border-radius: 8px;
+            font-size: 13px; pointer-events: none; line-height: 1.8; z-index: 40;
+        }
+        
+        .btn-exit-ppt {
+            position: absolute; top: 20px; left: 20px; color: #ffffff;
+            background: rgba(239, 68, 68, 0.9); border: 2px solid #EF4444; padding: 12px 24px;
+            border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.3); transition: all 0.3s ease; z-index: 100;
+        }
+        .btn-exit-ppt:hover { background: #DC2626; transform: scale(1.05); }
+
+        /* 從 X光透視 返回 主視角 的按鈕 */
+        .btn-back-main {
+            position: absolute; top: 20px; left: 200px; color: #ffffff;
+            background: rgba(15, 23, 42, 0.9); border: 2px solid #EAB308; padding: 12px 24px;
+            border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; display: none;
+            box-shadow: 0 0 15px rgba(234, 179, 8, 0.3); transition: all 0.3s ease; z-index: 100;
+        }
+        .btn-back-main:hover { background: #EAB308; color: #050b14; transform: scale(1.05); }
+
+        .highlight-air { color: #facc15; font-weight: bold; }
+        .highlight-water { color: #38BDF8; font-weight: bold; }
+
+        /* 阿基米德力學面板 */
+        #academic-dashboard {
+            position: absolute; top: 20px; right: 20px; color: white;
+            background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.15); padding: 20px;
+            border-radius: 12px; font-size: 14px; width: 280px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.6); z-index: 40;
+        }
+        .dashboard-title { font-size: 16px; font-weight: bold; color: #38BDF8; margin-bottom: 12px; text-align: center; border-bottom: 1px solid rgba(56, 189, 248, 0.3); padding-bottom: 6px; }
+        .formula-box { font-family: 'Times New Roman', Times, serif; font-size: 22px; font-style: italic; text-align: center; margin: 10px 0; color: #facc15; background: rgba(0,0,0,0.3); padding: 6px; border-radius: 4px; }
+        .data-row { display: flex; justify-content: space-between; margin: 6px 0; }
+        .highlight-blue { color: #38BDF8; font-weight: bold; }
+        .highlight-red { color: #ef4444; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="presentation-viewport">
+        <header>
+            <div style="display:flex; align-items:center;">
+                <span class="logo-badge">防汛系統報告</span>
+                <span>澳門內港氣動防汛模組設計</span>
+            </div>
+            <div style="opacity: 0.9;">主題：智慧康旅、永續發展</div>
+        </header>
+
+        <div id="slides-deck">
+            <div class="slide active">
+                <div style="margin: auto 0;">
+                    <p style="color: var(--accent-blue); font-weight: bold; letter-spacing: 3px; font-size: 20px; margin-bottom: 15px;">💡 物理驅動與社區保育的協同創新</p>
+                    <h1>澳門內港隱蔽式氣動防汛模組設計</h1>
+                    <p style="font-size: 24px; color: #64748B; margin-top: 10px;">——基於阿基米德浮力定律的永續城市守護方案</p>
+                    <div style="margin-top: 60px; border-top: 2px solid #E2E8F0; padding-top: 25px; display: flex; gap: 40px; font-size: 15px; color: #475569;">
+                        <div>參賽專案：創新發明報告</div>
+                        <div>核心理念：以科技重塑康旅體驗</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="slide">
+                <h2>澳門內港歷史老區的三重極限矛盾</h2>
+                <div class="grid-3" style="margin-top: 20px;">
+                    <div class="card" style="border-top-color: var(--danger-red);">
+                        <h3>🚨 視覺景觀屏障</h3>
+                        <p style="font-size: 15px;">傳統高大固定式堤壩會永久阻擋內港海岸線視野，破壞歷史文化老街風貌，嚴重降解遊客的康旅體驗。</p>
+                    </div>
+                    <div class="card" style="border-top-color: var(--warning-orange);">
+                        <h3>📏 狹窄地理空間</h3>
+                        <p style="font-size: 15px;">老區街道狹窄、碼頭密集。常見的大型剛性常設防水基建完全無法落地，且施工期會癱瘓本地商貿經濟。</p>
+                    </div>
+                    <div class="card" style="border-top-color: #A855F7;">
+                        <h3>⏳ 災時被動防禦</h3>
+                        <p style="font-size: 15px;">傳統極度依賴人工手動安裝防洪板或堆疊沙包，面對風暴潮時應變慢、勞動強度極大，災後衍生衛生隱患。</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="slide">
+                <div class="interactive-slide-container">
+                    <h2>科學原理驗證：阿基米德浮力定律力學實驗</h2>
+                    <p style="text-align: center; max-width: 700px; margin-bottom: 20px;">
+                        本階段將剝開工程表面，直擊空心氣室的力學心臟。我們在 3D 空間中加入了實時力學受力向量分析，即時解算空氣體積置換的浮力臨界點，證明系統自發性浮起的科學依據。
+                    </p>
+                    <button class="enter-interact-btn" onclick="startInteract('ARCHIMEDES')">📐 進入 3D 全螢幕力學實驗室</button>
+                </div>
+            </div>
+
+            <div class="slide">
+                <h2>符合大會指標：聯合國 SDGs 在地矩陣</h2>
+                <div style="margin-top: 15px;">
+                    <table class="sdg-matrix">
+                        <thead>
+                            <tr>
+                                <th style="width: 25%">聯合國 SDGs 目標</th>
+                                <th style="width: 35%">老城區在地具體挑戰</th>
+                                <th style="width: 40%">本系統方案之具體解決機制</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><span class="sdg-badge-inline" style="background: #FD9D24;">SDG 11 永續城市</span></td>
+                                <td>海平面上升與歷史風景保留之間的零和博弈。</td>
+                                <td><b>平時隱蔽、災時浮起：</b> 100%保留街道與海岸線原始人文風景。</td>
+                            </tr>
+                            <tr>
+                                <td><span class="sdg-badge-inline" style="background: #FD6925;">SDG 9 產業與基建</span></td>
+                                <td>高密度舊城區缺乏大型重工業施工空間。</td>
+                                <td><b>樂高式模組化：</b> 摒棄巨型閘門，單依靠微型模組拼接組裝。</td>
+                            </tr>
+                            <tr>
+                                <td><span class="sdg-badge-inline" style="background: #4C9F38;">SDG 3 健康與福祉</span></td>
+                                <td>大潮水患倒灌引發經濟損失及傳染病菌焦慮。</td>
+                                <td><b>遠端自動屏障：</b> 主動截斷水源侵襲，從源頭切斷災後公衛隱患。</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="slide">
+                <div class="interactive-slide-container">
+                    <h2>實體功能驗證：4.9米暴潮巨浪防禦模擬</h2>
+                    <p style="text-align: center; max-width: 700px; margin-bottom: 20px;">
+                        在理解浮力原理後，本階段我們將模擬高基準面風暴潮正面突襲。透過 1:1 還原的內港地形基座，全視角檢驗水閘升起後的實體阻浪流體力學。
+                    </p>
+                    <button class="enter-interact-btn" onclick="startInteract('FINAL')">⚡ 進入 3D 全螢幕防禦演練</button>
+                </div>
+            </div>
+
+            <div class="slide">
+                <h2>實用價值與 Action Plan</h2>
+                <div class="grid-2" style="margin-top: 20px;">
+                    <div class="card" style="background: #F0FDF4; border: none;">
+                        <h3 style="color: #166534;">🧪 學校實驗室水泥灌模測試</h3>
+                        <p style="font-size: 15px; color: #166534; line-height: 1.7;">
+                            團隊將利用水泥砂漿進行 1:10 縮小比例的實體灌模。外接微型氣泵進入水道，當場向評審重現「充滿腔體排開積水、厚重結構依靠阿氏浮力自發性升起」的真實物理科學過程。
+                        </p>
+                    </div>
+                    <div class="card" style="background: #EFF6FF; border: none;">
+                        <h3 style="color: #1e40af;">🎙️ 持份者訪談與數據採集</h3>
+                        <p style="font-size: 15px; color: #1e40af; line-height: 1.7;">
+                            我們計劃深入十月初五街等老街沿岸開展店舖訪談，確保水閘在落地組裝時對當地生計干擾降至零；同時緊密對接氣象數據，科學論證本系統的防禦效益。
+                        </p>
+                    </div>
+                </div>
+                <div style="margin-top: 35px; text-align: center; font-weight: bold; color: var(--primary-blue); font-size: 22px;">
+                    感謝評審聆聽！歡迎指正交流。
+                </div>
+            </div>
+        </div>
+
+        <div id="progress-bar"></div>
+        <footer>
+            <div id="page-number">Slide: 1 / 6</div>
+            <div style="display: flex; gap: 15px;">
+                <button class="nav-btn" id="btn-prev" onclick="changeSlide(-1)" disabled>◀ 上一頁</button>
+                <button class="nav-btn" id="btn-next" onclick="changeSlide(1)">下一頁 ▶</button>
+            </div>
+        </footer>
+    </div>
+
+
+    <div id="overlay-archimedes" class="fullscreen-overlay">
+        <button class="btn-exit-ppt" onclick="closeInteract('ARCHIMEDES')">✖ 關閉 3D，返回簡報</button>
+        
+        <div class="pop-hint" style="top: 80px;">
+             <b>X光透視內部動力學：</b><br>
+            1. 拖曳畫面：<b>全方位觀察力學結構</b><br>
+            2. <span class="highlight-air">白色點點</span>：壓縮空氣注入<br>
+            3. <span class="highlight-water">藍色</span>：積水排出動態效果<br>
+        </div>
+        
+        <div id="academic-dashboard">
+            <div class="dashboard-title">📐 力學平衡儀表板</div>
+            <div class="formula-box">F<sub>b</sub> = ρ · g · V<sub>air</sub></div>
+            <div class="data-row"><span>流體密度 (ρ):</span> <b>1.025 g/cm³</b></div>
+            <div class="data-row"><span>重力加速度 (g):</span> <b>9.81 m/s²</b></div>
+            <div class="data-row"><span>排開液體體積 (V):</span> <b id="val-v" class="highlight-air">0.0 m³</b></div>
+            <hr style="border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 10px 0;">
+            <div class="data-row"><span>模組自重重力 (G):</span> <b class="highlight-red">400.0 kN</b></div>
+            <div class="data-row"><span>實時阿氏浮力 (F<sub>b</sub>):</span> <b id="val-fb" class="highlight-blue">0.0 kN</b></div>
+            <div class="data-row" style="font-weight: bold; margin-top: 8px; font-size: 14px;">
+                <span>狀態:</span> <span id="val-status" style="color: #94A3B8;">重力閉鎖沉底</span>
+            </div>
+        </div>
+
+        <div id="panel-archimedes" class="pop-ui-panel">
+            <h2>氣室排水分與充氣控制</h2>
+            <p>觀察壓縮空氣置換體積如何產生巨大浮力驅動閘門。</p>
+            <input type="range" id="slider-archimedes" min="0" max="100" value="0">
+            <div style="display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; font-weight: bold;">
+                <span>0% (充滿海水，沉沒)</span>
+                <span>100% (充滿空氣，直立)</span>
+            </div>
+            <div class="status-text" id="status-archimedes" style="color: #38BDF8; background: rgba(56,189,248,0.1);">系統待機：腔體內 100% 為海水，重力大於浮力</div>
+        </div>
+        
+        <div id="canvas-archimedes" class="canvas-3d"></div>
+    </div>
+
+
+    <div id="overlay-final" class="fullscreen-overlay">
+        <button class="btn-exit-ppt" onclick="closeInteract('FINAL')">✖ 關閉 3D，返回簡報</button>
+        <button id="btn-back-main" class="btn-back-main" onclick="exitXRayModeFinal()">← 返回全景主場景</button>
+        
+        <div id="hint-final" class="pop-hint" style="top: 80px;">
+            <b>氣動防禦系統互動小Tips：</b><br>
+            1. 滑鼠左鍵拖曳：<b>旋轉視角</b>（正側面最能觀察擋水切面）<br>
+            2. 滑鼠滾輪滾動：<b>視角縮放</b><br>
+            3. 拖動下方滑桿：<b>充氣啟動水閘</b><br>
+            <span style="color: #EAB308; font-weight: bold;">滑鼠「雙擊」黃色擋板可直接切換進入內部透視圖</span>
+        </div>
+
+        <div id="info-panel-right" class="pop-hint" style="left:auto; right:20px; top: 20px;">
+            <div style="font-weight: bold; margin-bottom: 5px; color: #38BDF8; border-bottom: 1px solid rgba(56, 189, 248, 0.2); padding-bottom: 5px;">📊 腔體氣動狀態解析</div>
+            拖曳畫面：<b>全方位觀察腔體結構</b><br>
+            <span style="color: #ffffff; font-weight: bold;">白色點點</span>：壓縮空氣注入<br>
+            <span style="color: #38BDF8; font-weight: bold;">藍色</span>：內部積水排出動態效果
+        </div>
+
+        <div id="panel-final" class="pop-ui-panel">
+            <h2 id="panel-title-final">氣動防禦系統控制台</h2>
+            <p id="panel-desc-final">模擬初始狀態氣室注滿水沉底，災時氣泵充氣排出水分上浮</p>
+            <input type="range" id="slider-final" min="0" max="80" value="0">
+            <div style="display: flex; justify-content: space-between; font-size: 11px; color: #64748b; font-weight: bold;">
+                <span id="slider-min-final">0° 內部充水沉沒</span>
+                <span id="slider-max-final">80° 充氣浮起擋浪</span>
+            </div>
+            <div class="status-text" id="status-final">狀態：平時（氣室滿水，完美嵌入底座凹槽）</div>
+        </div>
+        
+        <div id="canvas-final" class="canvas-3d"></div>
+    </div>
+
+
+    <script>
+        // --- PPT 翻頁系統 ---
+        const slides = document.querySelectorAll('.slide');
+        let activeSlideIndex = 0;
+        let isInteractActive = false; 
+
+        function updatePPT() {
+            slides.forEach((slide, idx) => slide.classList.toggle('active', idx === activeSlideIndex));
+            document.getElementById('btn-prev').disabled = activeSlideIndex === 0;
+            document.getElementById('btn-next').disabled = activeSlideIndex === slides.length - 1;
+            document.getElementById('page-number').innerText = `Slide: ${activeSlideIndex + 1} / ${slides.length}`;
+            document.getElementById('progress-bar').style.width = `${((activeSlideIndex + 1) / slides.length) * 100}%`;
+        }
+
+        function changeSlide(direction) {
+            if (isInteractActive) return; 
+            if ((direction === 1 && activeSlideIndex < slides.length - 1) || (direction === -1 && activeSlideIndex > 0)) {
+                activeSlideIndex += direction;
+                updatePPT();
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === 'Space') changeSlide(1);
+            if (e.key === 'ArrowLeft') changeSlide(-1);
+        });
+
+        // 開啟/關閉 3D 覆蓋層（徹底解決黑畫面 Bug：強制 Display Block 後執行 Resize）
+        function startInteract(mode) {
+            isInteractActive = true;
+            if (mode === 'ARCHIMEDES') {
+                const overlay = document.getElementById('overlay-archimedes');
+                overlay.style.display = 'block';
+                setTimeout(() => {
+                    overlay.classList.add('active');
+                    resizeSpecificEngine(rendererArch, cameraArch);
+                }, 50);
+            } else if (mode === 'FINAL') {
+                const overlay = document.getElementById('overlay-final');
+                overlay.style.display = 'block';
+                setTimeout(() => {
+                    overlay.classList.add('active');
+                    resizeSpecificEngine(rendererFinal, cameraFinal);
+                }, 50);
+            }
+        }
+
+        function closeInteract(mode) {
+            isInteractActive = false;
+            if (mode === 'ARCHIMEDES') {
+                const overlay = document.getElementById('overlay-archimedes');
+                overlay.classList.remove('active');
+                setTimeout(() => overlay.style.display = 'none', 400);
+                isAutoAnimatingArch = false; 
+            } else if (mode === 'FINAL') {
+                const overlay = document.getElementById('overlay-final');
+                overlay.classList.remove('active');
+                setTimeout(() => overlay.style.display = 'none', 400);
+                exitXRayModeFinal(); 
+            }
+        }
+
+        function resizeSpecificEngine(renderer, camera) {
+            if (renderer && camera) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        }
+        window.addEventListener('resize', () => {
+            if(isInteractActive) {
+                resizeSpecificEngine(rendererArch, cameraArch);
+                resizeSpecificEngine(rendererFinal, cameraFinal);
+            }
+        });
+
+
+        // ----------------------------------------------------
+        // 引擎 A：阿基米德力學實驗室
+        // ----------------------------------------------------
+        let sceneArch, cameraArch, rendererArch, controlsArch, pivotArch;
+        let waterMeshArch = null, waterMatArch, buoyancyArrow, gravityArrow;
+        let bubbleDataArch = [], bubblesArch;
+        let airPercentageArch = 0, targetAngleDegArch = 0, isAutoAnimatingArch = false, autoTargetValueArch = 0;
+
+        function initEngineArch() {
+            const container = document.getElementById('canvas-archimedes');
+            sceneArch = new THREE.Scene();
+            cameraArch = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            cameraArch.position.set(10, 6, 14);
+
+            rendererArch = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            rendererArch.setSize(window.innerWidth, window.innerHeight);
+            container.appendChild(rendererArch.domElement);
+
+            controlsArch = new THREE.OrbitControls(cameraArch, rendererArch.domElement);
+            controlsArch.enableDamping = true; controlsArch.dampingFactor = 0.05;
+
+            sceneArch.add(new THREE.AmbientLight(0xffffff, 0.6));
+            const dLight = new THREE.DirectionalLight(0xffffff, 0.8); dLight.position.set(10, 15, 10); sceneArch.add(dLight);
+            const bLight = new THREE.DirectionalLight(0x38bdf8, 0.4); bLight.position.set(-10, -5, -10); sceneArch.add(bLight);
+
+            const base = new THREE.Mesh(new THREE.BoxGeometry(4, 0.4, 6), new THREE.MeshStandardMaterial({ color: 0x334155, wireframe: true }));
+            base.position.set(0, -0.2, 0); sceneArch.add(base);
+
+            pivotArch = new THREE.Group(); sceneArch.add(pivotArch);
+
+            const gateShape = new THREE.Shape();
+            gateShape.moveTo(0, 0); gateShape.lineTo(0, 0.8); gateShape.lineTo(7.0, 0.8); gateShape.lineTo(7.0, 0.4); gateShape.lineTo(1.8, -0.4); gateShape.lineTo(0, -0.4);
+            const gateHole = new THREE.Path();
+            gateHole.moveTo(0.8, 0.1); gateHole.lineTo(0.8, 0.6); gateHole.lineTo(6.6, 0.6); gateHole.lineTo(6.6, 0.45); gateHole.lineTo(1.8, -0.2); gateHole.lineTo(0.8, 0.1);
+            gateShape.holes.push(gateHole);
+
+            const shellGeo = new THREE.ExtrudeGeometry(gateShape, { depth: 5.0, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+            shellGeo.center(); shellGeo.translate(3.1, 0.2, 0);
+            
+            const shellMesh = new THREE.Mesh(shellGeo, new THREE.MeshPhysicalMaterial({ color: 0xEAB308, transparent: true, opacity: 0.22, roughness: 0.1, metalness: 0.2, clearcoat: 1.0, side: THREE.DoubleSide }));
+            pivotArch.add(shellMesh);
+            pivotArch.add(new THREE.LineSegments(new THREE.EdgesGeometry(shellGeo), new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.5 })));
+
+            waterMatArch = new THREE.MeshPhysicalMaterial({ color: 0x0284c7, transparent: true, opacity: 0.75, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide });
+            bubblesArch = new THREE.Group();
+            for(let i=0; i<45; i++) {
+                const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+                const sx = 1.0 + Math.random() * 5.0; const sz = (Math.random() - 0.5) * 4.6;
+                mesh.position.set(sx, 0.2, sz); bubblesArch.add(mesh);
+                bubbleDataArch.push({ mesh: mesh, x: sx, z: sz, y: 0.2, speed: 0.02 + Math.random() * 0.02 });
+            }
+            pivotArch.add(bubblesArch);
+
+            gravityArrow = new THREE.ArrowHelper(new THREE.Vector3(0, -1, 0), new THREE.Vector3(3.1, 0.2, 0), 2.2, 0xef4444, 0.5, 0.2); pivotArch.add(gravityArrow);
+            buoyancyArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(3.1, 0.2, 0), 0.01, 0x38bdf8, 0.5, 0.2); pivotArch.add(buoyancyArrow);
+
+            rendererArch.domElement.addEventListener('dblclick', () => {
+                if (document.getElementById('overlay-archimedes').classList.contains('active')) {
+                    isAutoAnimatingArch = true; autoTargetValueArch = airPercentageArch < 0.5 ? 100 : 0;
+                }
+            });
+        }
+
+        const sliderArch = document.getElementById('slider-archimedes');
+        sliderArch.addEventListener('input', (e) => {
+            isAutoAnimatingArch = false;
+            calculatePhysicsArch(parseInt(e.target.value));
+        });
+
+        function calculatePhysicsArch(val) {
+            airPercentageArch = val / 100;
+            const V = airPercentageArch * 45.0; const Fb = 1.025 * 9.81 * V;
+            document.getElementById('val-v').innerText = `${V.toFixed(1)} m³`;
+            document.getElementById('val-fb').innerText = `${Fb.toFixed(1)} kN`;
+            buoyancyArrow.setLength(Math.max(0.01, (Fb / 100.0) * 0.55), 0.5, 0.2);
+
+            const txtStatus = document.getElementById('status-archimedes');
+            if (Fb <= 400.0) {
+                targetAngleDegArch = 0;
+                txtStatus.innerHTML = "系統待機：腔體內 100% 為海水，重力大於浮力"; txtStatus.style.color = "#94a3b8";
+                document.getElementById('val-status').innerText = "重力閉鎖沉底"; document.getElementById('val-status').style.color = "#94A3B8";
+            } else {
+                targetAngleDegArch = Math.min((Fb - 400.0) * 1.6, 80.0);
+                txtStatus.innerHTML = `防禦啟動：空氣充滿腔體，<span style="color:#facc15;font-weight:bold;">產生巨大浮力 (${Fb.toFixed(1)} kN)</span>，完成直立！`;
+                txtStatus.style.color = "#10b981";
+                document.getElementById('val-status').innerText = "浮力驅動升起"; document.getElementById('val-status').style.color = "#10b981";
+            }
+        }
+
+        function updateWaterGeoArch() {
+            if (waterMeshArch) pivotArch.remove(waterMeshArch);
+            if (airPercentageArch >= 0.99) return;
+            const h = 1.0 - airPercentageArch;
+            const shape = new THREE.Shape();
+            shape.moveTo(0.8, 0.1); shape.lineTo(0.8, THREE.MathUtils.lerp(0.1, 0.6, h)); shape.lineTo(THREE.MathUtils.lerp(0.8, 6.6, h), THREE.MathUtils.lerp(0.1, 0.6, h)); shape.lineTo(THREE.MathUtils.lerp(0.8, 1.8, h), THREE.MathUtils.lerp(0.1, -0.2, h)); shape.lineTo(0.8, 0.1);
+            const geo = new THREE.ExtrudeGeometry(shape, { depth: 4.9, bevelEnabled: false }); geo.translate(0, 0, -4.9 / 2);
+            waterMeshArch = new THREE.Mesh(geo, waterMatArch); pivotArch.add(waterMeshArch);
+        }
+
+
+        // ----------------------------------------------------
+        // 引擎 B：4.9米巨浪阻截模擬
+        // ----------------------------------------------------
+        let sceneFinal, cameraFinal, rendererFinal, controlsFinal, pivotFinal;
+        let waterGeoFinal, initialPosFinal, gateFrameMeshFinal, innerWaterGroupFinal, internalWaterMeshFinal, bubblesFinal;
+        let gateMatSolid, gateMatTransparent, gateInnerMatFinal, bubbleDataFinal = [];
+        let currentModeFinal = "MAIN"; // MAIN 或 XRAY
+        const posMainScene = new THREE.Vector3(0, 6, 26);
+        const posXRayScene = new THREE.Vector3(10, 6, 14);
+
+        function initEngineFinal() {
+            const container = document.getElementById('canvas-final');
+            sceneFinal = new THREE.Scene();
+            sceneFinal.fog = new THREE.Fog('#050b14', 15, 45);
+            cameraFinal = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+            cameraFinal.position.copy(posMainScene);
+
+            rendererFinal = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            rendererFinal.setSize(window.innerWidth, window.innerHeight);
+            rendererFinal.shadowMap.enabled = true; rendererFinal.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(rendererFinal.domElement);
+
+            controlsFinal = new THREE.OrbitControls(cameraFinal, rendererFinal.domElement);
+            controlsFinal.enableDamping = true; controlsFinal.dampingFactor = 0.05; controlsFinal.maxPolarAngle = Math.PI / 2 - 0.05;
+
+            sceneFinal.add(new THREE.AmbientLight(0xffffff, 0.4));
+            const dLight = new THREE.DirectionalLight(0xffffff, 0.9); dLight.position.set(10, 25, 20); dLight.castShadow = true; dLight.shadow.mapSize.width = 2048; dLight.shadow.mapSize.height = 2048; sceneFinal.add(dLight);
+            const bLight = new THREE.DirectionalLight(0x0ea5e9, 0.4); bLight.position.set(-10, -5, -10); sceneFinal.add(bLight);
+
+            waterGeoFinal = new THREE.PlaneGeometry(50, 30, 128, 96);
+            const waterMat = new THREE.MeshPhysicalMaterial({ color: 0x005599, transparent: true, opacity: 0.65, roughness: 0.12, metalness: 0.1, clearcoat: 1.0, side: THREE.DoubleSide });
+            const water = new THREE.Mesh(waterGeoFinal, waterMat); water.rotation.x = -Math.PI / 2; water.position.set(0, 4.9, 0); water.receiveShadow = true;
+            water.name = "oceanWave"; // 命名方便控制
+            sceneFinal.add(water);
+            initialPosFinal = waterGeoFinal.attributes.position.clone();
+
+            const baseShape = new THREE.Shape();
+            baseShape.moveTo(-15, 3.5); baseShape.lineTo(-7, 3.5); baseShape.lineTo(-7, 1.5); baseShape.lineTo(-2, 1.5); baseShape.lineTo(-2, 3.5); baseShape.lineTo(-1, 3.5); baseShape.lineTo(-0.5, 1.5); baseShape.lineTo(6.5, 1.5); baseShape.lineTo(6.5, 3.5); baseShape.lineTo(15, 3.5); baseShape.lineTo(15, -2); baseShape.lineTo(-15, -2); 
+            const baseGeo = new THREE.ExtrudeGeometry(baseShape, { depth: 14, bevelEnabled: false }); baseGeo.translate(0, 0, -7);
+            const baseMesh = new THREE.Mesh(baseGeo, new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.9 })); baseMesh.receiveShadow = true; sceneFinal.add(baseMesh);
+
+            const p1 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 12), new THREE.MeshStandardMaterial({ color: 0x18181b })); p1.position.set(-5.5, 2.75, 0); sceneFinal.add(p1);
+            const p2 = new THREE.Mesh(new THREE.BoxGeometry(2, 2.0, 12), new THREE.MeshStandardMaterial({ color: 0x18181b })); p2.position.set(-3.5, 2.5, 0); sceneFinal.add(p2);
+
+            pivotFinal = new THREE.Group(); pivotFinal.position.set(0, 1.5, 0); sceneFinal.add(pivotFinal);
+
+            const gateShape = new THREE.Shape();
+            gateShape.moveTo(0, 0); gateShape.lineTo(0, 0.8); gateShape.lineTo(6.0, 0.8); gateShape.lineTo(6.0, 0.4); gateShape.lineTo(1.5, -0.4); gateShape.lineTo(0, -0.4);      
+            const gateHole = new THREE.Path();
+            gateHole.moveTo(0.8, 0.1); gateHole.lineTo(0.8, 0.6); gateHole.lineTo(5.5, 0.6); gateHole.lineTo(5.5, 0.45); gateHole.lineTo(1.5, -0.15); gateHole.lineTo(0.8, 0.1);
+            gateShape.holes.push(gateHole);
+
+            const gateExtrude = { depth: 13.6, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 };
+            const gateFrameGeo = new THREE.ExtrudeGeometry(gateShape, gateExtrude); gateFrameGeo.translate(0, 0, -13.6/2);
+            
+            gateMatSolid = new THREE.MeshStandardMaterial({ color: 0xEAB308, roughness: 0.3, metalness: 0.2 }); 
+            gateMatTransparent = new THREE.MeshPhysicalMaterial({ color: 0xEAB308, transparent: true, opacity: 0.30, roughness: 0.1, metalness: 0.1, clearcoat: 1.0, side: THREE.DoubleSide });
+            
+            gateFrameMeshFinal = new THREE.Mesh(gateFrameGeo, gateMatSolid); gateFrameMeshFinal.castShadow = true; pivotFinal.add(gateFrameMeshFinal);
+            pivotFinal.add(new THREE.LineSegments(new THREE.EdgesGeometry(gateFrameGeo), new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.5 })));
+
+            gateInnerMatFinal = new THREE.MeshPhysicalMaterial({ color: 0x0284c7, transparent: true, opacity: 0.85, roughness: 0.2, side: THREE.DoubleSide }); 
+            innerWaterGroupFinal = new THREE.Group(); pivotFinal.add(innerWaterGroupFinal);
+
+            bubblesFinal = new THREE.Group();
+            for(let i=0; i<45; i++) {
+                const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+                const sx = 1.0 + Math.random() * 5.0; const sz = (Math.random() - 0.5) * 13.2;
+                mesh.position.set(sx, 0.2, sz); bubblesFinal.add(mesh);
+                bubbleDataFinal.push({ mesh: mesh, x: sx, z: sz, y: 0.2, speed: 0.02 + Math.random() * 0.02 });
+            }
+            bubblesFinal.visible = false; pivotFinal.add(bubblesFinal);
+
+            // 雙擊事件射線判定
+            const raycaster = new THREE.Raycaster(); const mouse = new THREE.Vector2();
+            rendererFinal.domElement.addEventListener('dblclick', (e) => {
+                if (currentModeFinal === "XRAY") return; 
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1; mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, cameraFinal);
+                if (raycaster.intersectObject(gateFrameMeshFinal).length > 0) {
+                    enterXRayModeFinal(); 
+                }
+            });
+        }
+
+        const sliderFinal = document.getElementById('slider-final');
+        let targetAngleDegFinal = 0; 
+        sliderFinal.addEventListener('input', (e) => {
+            targetAngleDegFinal = parseFloat(e.target.value);
+            updateStatusTextFinal();
+        });
+
+        function updateStatusTextFinal() {
+            const status = document.getElementById('status-final');
+            if (currentModeFinal === "MAIN") {
+                if (targetAngleDegFinal == 0) { status.innerText = "狀態：平時（氣室滿水，完美嵌入底座凹槽）"; status.style.color = "#94a3b8"; }
+                else if (targetAngleDegFinal < 70) { status.innerText = `狀態：災時啟動（氣泵充氣排水分，受浮力上浮中... ${targetAngleDegFinal}°）`; status.style.color = "#f59e0b"; }
+                else { status.innerText = `狀態：絕對防禦（內部充滿空氣，直立截斷巨浪！ ${targetAngleDegFinal}°）`; status.style.color = "#10b981"; }
+            } else {
+                const pct = Math.round((targetAngleDegFinal / 80) * 100);
+                if (pct === 0) { status.innerHTML = "系統待機：腔體內 100% 為海水，重力大於浮力"; status.style.color = "#94a3b8"; }
+                else if (pct < 90) { status.innerHTML = `狀態：已注入 <span style="color:#EAB308; font-weight:bold;">${pct}% 空氣</span>，積水正從底部排出...`; status.style.color = "#facc15"; }
+                else { status.innerHTML = `防禦啟動：空氣充滿腔體，產生巨大浮力完成直立！`; status.style.color = "#10b981"; }
+            }
+        }
+
+        function enterXRayModeFinal() {
+            currentModeFinal = "XRAY";
+            gateFrameMeshFinal.material = gateMatTransparent; // 變透明玻璃
+            bubblesFinal.visible = true;
+            sceneFinal.getObjectByName("oceanWave").visible = false; // 隱藏外海巨浪
+            animateCameraFinal(posXRayScene);
+
+            document.getElementById('btn-back-main').style.display = "block";
+            document.getElementById('info-panel-right').style.display = "block";
+            document.getElementById('hint-final').style.display = "none"; 
+            document.getElementById('panel-title-final').innerText = "氣室排水分與充氣控制";
+            document.getElementById('panel-desc-final').innerHTML = "觀察壓縮空氣如何將沉重的海水擠出腔體，<br>利用置換出的「空氣體積」產生巨大浮力驅動閘門。";
+            document.getElementById('slider-min-final').innerText = "0% (充滿海水，沉沒)";
+            document.getElementById('slider-max-final').innerText = "100% (充滿空氣，直立)";
+            updateStatusTextFinal();
+        }
+
+        function exitXRayModeFinal() {
+            currentModeFinal = "MAIN";
+            gateFrameMeshFinal.material = gateMatSolid; // 恢復實心黃
+            bubblesFinal.visible = false;
+            sceneFinal.getObjectByName("oceanWave").visible = true;
+            if (internalWaterMeshFinal) innerWaterGroupFinal.remove(internalWaterMeshFinal);
+            animateCameraFinal(posMainScene);
+
+            document.getElementById('btn-back-main').style.display = "none";
+            document.getElementById('info-panel-right').style.display = "none";
+            document.getElementById('hint-final').style.display = "block";
+            document.getElementById('panel-title-final').innerText = "氣動防禦系統控制台";
+            document.getElementById('panel-desc-final').innerText = "模擬初始狀態氣室注滿水沉底，災時氣泵充氣排出水分上浮";
+            document.getElementById('slider-min-final').innerText = "0° 內部充水沉沒";
+            document.getElementById('slider-max-final').innerText = "80° 充氣浮起擋浪";
+            updateStatusTextFinal();
+        }
+
+        function animateCameraFinal(target) {
+            let f = 0; const start = cameraFinal.position.clone();
+            function step() {
+                f++; const ratio = f / 25; const t = Math.sin(ratio * Math.PI / 2);
+                cameraFinal.position.lerpVectors(start, target, t);
+                controlsFinal.target.set(0, 1.5, 0);
+                if (f < 25) requestAnimationFrame(step);
+            }
+            step();
+        }
+
+        function updateInternalWaterGeoFinal(airRatio) {
+            if (internalWaterMeshFinal) innerWaterGroupFinal.remove(internalWaterMeshFinal);
+            if (airRatio >= 0.99) return;
+            const h = 1.0 - airRatio;
+            const shape = new THREE.Shape();
+            shape.moveTo(0.8, 0.1); shape.lineTo(0.8, THREE.MathUtils.lerp(0.1, 0.6, h)); shape.lineTo(THREE.MathUtils.lerp(0.8, 6.6, h), THREE.MathUtils.lerp(0.1, 0.6, h)); shape.lineTo(THREE.MathUtils.lerp(0.8, 1.8, h), THREE.MathUtils.lerp(0.1, -0.2, h)); shape.lineTo(0.8, 0.1);
+            const geo = new THREE.ExtrudeGeometry(shape, { depth: 13.4, bevelEnabled: false }); geo.translate(0, 0, -13.4 / 2);
+            
+            const customMat = gateInnerMatFinal.clone();
+            customMat.polygonOffset = true; customMat.polygonOffsetFactor = -1; customMat.polygonOffsetUnits = -1;
+            internalWaterMeshFinal = new THREE.Mesh(geo, customMat); innerWaterGroupFinal.add(internalWaterMeshFinal);
+        }
+
+
+        // ----------------------------------------------------
+        // E. 終極雙引擎主渲染迴圈
+        // ----------------------------------------------------
+        const clock = new THREE.Clock();
+        function mainRenderLoop() {
+            requestAnimationFrame(mainRenderLoop);
+            const elapsed = clock.getElapsedTime();
+
+            if (!isInteractActive) return; // 只在全螢幕時渲染以節省效能
+
+            // 【引擎一運算：阿基米德力學】
+            if (document.getElementById('overlay-archimedes').classList.contains('active')) {
+                controlsArch.update();
+                if (isAutoAnimatingArch) {
+                    let cur = parseInt(sliderArch.value);
+                    if (Math.abs(cur - autoTargetValueArch) > 1) { cur += (autoTargetValueArch - cur) * 0.05; sliderArch.value = cur; calculatePhysicsArch(cur); } 
+                    else { sliderArch.value = autoTargetValueArch; calculatePhysicsArch(autoTargetValueArch); isAutoAnimatingArch = false; }
+                }
+                pivotArch.rotation.z += (THREE.MathUtils.degToRad(targetAngleDegArch) - pivotArch.rotation.z) * 0.08;
+                updateWaterGeoArch();
+                const isPumping = airPercentageArch > 0 && airPercentageArch < 1;
+                const wLen = 5.8 * (1.0 - airPercentageArch);
+                bubbleDataArch.forEach(b => {
+                    if (isPumping) {
+                        b.mesh.visible = true; b.x -= b.speed * 1.5; b.y += (Math.random() - 0.5) * 0.03;
+                        if (b.x < (6.6 - wLen) || b.x < 0.8) { b.x = 6.0 - Math.random() * 1.0; b.y = 0.1 + Math.random() * 0.4; }
+                        b.mesh.position.set(b.x, b.y, b.z);
+                    } else { b.mesh.visible = false; }
+                });
+                rendererArch.render(sceneArch, cameraArch);
+            }
+
+            // 【引擎二運算：全景巨浪阻截】
+            if (document.getElementById('overlay-final').classList.contains('active')) {
+                controlsFinal.update();
+                const baseRad = THREE.MathUtils.degToRad(targetAngleDegFinal);
+                const waveShock = (targetAngleDegFinal > 0 && currentModeFinal === "MAIN") ? Math.sin(elapsed * 4.5) * 0.016 : 0; 
+                pivotFinal.rotation.z = baseRad + waveShock;
+                const airRatio = targetAngleDegFinal / 80;
+
+                if (currentModeFinal === "XRAY") {
+                    updateInternalWaterGeoFinal(airRatio);
+                    const isPumping = airRatio > 0 && airRatio < 1;
+                    const wLen = 5.8 * (1.0 - airRatio);
+                    bubbleDataFinal.forEach(b => {
+                        if (isPumping) {
+                            b.mesh.visible = true; b.x -= b.speed * 1.5; b.y += (Math.random() - 0.5) * 0.03;
+                            if (b.x < (6.6 - wLen) || b.x < 0.8) { b.x = 6.0 - Math.random() * 1.0; b.y = 0.1 + Math.random() * 0.4; }
+                            b.mesh.position.set(b.x, b.y, b.z);
+                        } else { b.mesh.visible = false; }
+                    });
+                } else {
+                    const isGateActive = targetAngleDegFinal > 5; const blockEff = Math.min(targetAngleDegFinal / 75, 1.0); const xBound = Math.cos(baseRad) * 6.0;
+                    const posAttr = waterGeoFinal.attributes.position;
+                    for (let i = 0; i < posAttr.count; i++) {
+                        const x = initialPosFinal.getX(i); const z = initialPosFinal.getY(i);
+                        const wave = Math.sin(x * 0.35 + elapsed * 3.2) * 0.70 + Math.cos(z * 0.45 + elapsed * 2.5) * 0.35 + Math.sin((x - z) * 0.9 + elapsed * 5.0) * 0.08;
+                        let h = wave;
+                        if (isGateActive && z > -6.8 && z < 6.8 && x > xBound) {
+                            const smooth = Math.min(Math.abs(x - xBound) / 2.0, 1.0);
+                            h = THREE.MathUtils.lerp(wave, wave * (1.0 - blockEff * 0.96) - (blockEff * 2.5), smooth);
+                        }
+                        posAttr.setZ(i, h);
+                    }
+                    waterGeoFinal.computeVertexNormals(); posAttr.needsUpdate = true;
+                }
+                rendererFinal.render(sceneFinal, cameraFinal);
+            }
+        }
+
+        // 頁面載入時初始化雙引擎
+        window.onload = () => {
+            initEngineArch();
+            initEngineFinal();
+            calculatePhysicsArch(0); 
+            updatePPT();
+            mainRenderLoop();
+        };
+
+    </script>
+</body>
+</html>
